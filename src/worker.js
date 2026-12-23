@@ -73,6 +73,21 @@ async function admin(request, env){
   try { const raw=atob(h.slice(6)); const i=raw.indexOf(":"); return i>=0 && raw.slice(i+1)===env.ADMIN_PASSWORD; } catch { return false; }
 }
 function blocked(date, rows){ return rows.some(x=>date>=x.start_date && date<=x.end_date); }
+function appointmentDateLabel(date){
+ const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Prague",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
+ const part=k=>parts.find(x=>x.type===k).value;
+ const today=Date.UTC(Number(part("year")),Number(part("month"))-1,Number(part("day")));
+ const [year,month,day]=date.split("-").map(Number);
+ const target=Date.UTC(year,month-1,day);
+ const daysAway=Math.round((target-today)/86400000);
+ if(daysAway===0)return "Today";
+ if(daysAway===1)return "Tomorrow";
+ const weekday=new Intl.DateTimeFormat("en-GB",{timeZone:"UTC",weekday:"long"}).format(new Date(target));
+ const todayWeekday=new Date(today).getUTCDay();
+ const mondayOfThisWeek=today-((todayWeekday+6)%7)*86400000;
+ if(target>=mondayOfThisWeek&&target<mondayOfThisWeek+7*86400000)return weekday;
+ return new Intl.DateTimeFormat("en-GB",{timeZone:"UTC",weekday:"long",day:"numeric",month:"long"}).format(new Date(target));
+}
 export default {
  async fetch(request, env, ctx){
   const url=new URL(request.url);
@@ -114,7 +129,7 @@ export default {
     try {
       await env.DB.prepare("INSERT INTO appointments(id,customer_name,phone,email,service,note,date,time,status,source) VALUES(?,?,?,?,?,?,?,?, 'pending','web')").bind(appointmentId,name.trim(),phone.trim(),String(email).slice(0,160),service,String(note).slice(0,1000),date,time).run();
     } catch(e){ if(String(e).toLowerCase().includes("unique")) return json({error:"That time has just been booked. Please choose another time."},409); throw e; }
-    if(ctx&&typeof ctx.waitUntil==="function")ctx.waitUntil(sendPushToAll(env.DB,env,{title:"New appointment request",body:name.trim()+" · "+date+" at "+time,url:"/admin.html"}));
+    if(ctx&&typeof ctx.waitUntil==="function")ctx.waitUntil(sendPushToAll(env.DB,env,{title:"New appointment request",body:name.trim()+" · "+appointmentDateLabel(date)+" at "+time,url:"/admin.html"}));
     return json({ok:true,id:appointmentId,message:"Your appointment request has been received. The office will contact you to confirm it."},201);
    }
    if(url.pathname==="/api/push/public-key" && request.method==="GET") return json({publicKey:VAPID_PUBLIC_KEY});
