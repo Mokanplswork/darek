@@ -119,6 +119,20 @@ footer{padding:25px 0;text-align:center;color:var(--muted);font-size:11px}
  .hero-image{height:320px}.section-heading h2,.about h2,.contact h2{font-size:34px}
  .logo{font-size:22px}.languages button{padding:6px 7px}
 }
+
+/* BEGIN OPTIONAL GOOGLE MAP SECTION — remove this block to undo */
+.location{padding:82px 0;background:var(--white)}
+.location-layout{display:grid;grid-template-columns:1fr 1.15fr;gap:38px;align-items:center}
+.location-copy h2{font-size:42px;color:var(--green);margin:0 0 15px}
+.location-copy p{font-size:14px;color:var(--muted);margin:0 0 18px}
+.location-map{height:390px;border:0;border-radius:8px;width:100%;display:block;background:#e8e4da}
+.location-card{border:1px solid var(--line);border-radius:8px;padding:17px;margin-top:18px;background:var(--bg)}
+.location-card strong{display:block;color:var(--green);font-size:14px;margin-bottom:4px}
+.location-card span{font-size:12px;color:var(--muted)}
+.location-link{display:inline-block;margin-top:18px;color:var(--green);font-size:13px;font-weight:700;text-decoration:underline;text-underline-offset:4px}
+@media(max-width:820px){.location-layout{grid-template-columns:1fr}.location-map{height:340px}}
+/* END OPTIONAL GOOGLE MAP SECTION */
+
 </style>
 </head>
 <body>
@@ -130,6 +144,8 @@ footer{padding:25px 0;text-align:center;color:var(--muted);font-size:11px}
     <a href="#services" data-i="navServices">Послуги</a>
     <a href="#booking" data-i="navBooking">Записатися</a>
     <a href="#about" data-i="navAbout">Про нас</a>
+    <!-- OPTIONAL MAP NAV LINK — remove together with the location section -->
+    <a href="#location" data-i="navLocation">Як нас знайти</a>
     <a href="#contact" data-i="navContact">Контакти</a>
    </nav>
    <div class="languages">
@@ -242,6 +258,34 @@ footer{padding:25px 0;text-align:center;color:var(--muted);font-size:11px}
  </div>
 </section>
 
+
+<!-- BEGIN OPTIONAL GOOGLE MAP SECTION — safe to remove as one block -->
+<section class="location" id="location">
+ <div class="container location-layout">
+  <div class="location-copy">
+   <div class="eyebrow" data-i="locationEyebrow">Наша адреса</div>
+   <h2 data-i="locationTitle">Знайдіть нас у Ліберці.</h2>
+   <p data-i="locationIntro">Карта показує справжнє розташування нашого офісу з висоти пташиного польоту.</p>
+   <div class="location-card">
+    <strong data-i="locationOffice">KANCELAR. · Офіс</strong>
+    <span>Lucemburská 43/37, 460 01 Liberec</span>
+   </div>
+   <div class="location-card">
+    <strong data-i="locationParking">Паркування для клієнтів</strong>
+    <span data-i="locationParkingText">Можна припаркуватися безпосередньо перед офісом або на прилеглому паркувальному майданчику.</span>
+   </div>
+   <a class="location-link" href="https://www.google.com/maps/dir/?api=1&destination=50.7692984%2C15.0527642" target="_blank" rel="noopener" data-i="locationDirections">Прокласти маршрут у Google Maps →</a>
+  </div>
+  <iframe class="location-map"
+   title="Google Maps satellite view of KANCELAR office in Liberec"
+   src="https://maps.google.com/maps?q=50.7692984,15.0527642&t=k&z=19&output=embed"
+   loading="lazy" referrerpolicy="no-referrer-when-downgrade"
+   allowfullscreen>
+  </iframe>
+ </div>
+</section>
+<!-- END OPTIONAL GOOGLE MAP SECTION -->
+
 <section class="contact" id="contact">
  <div class="container">
   <div class="eyebrow" style="color:#c5d3c5" data-i="contactEyebrow">Ми готові допомогти</div>
@@ -257,7 +301,7 @@ footer{padding:25px 0;text-align:center;color:var(--muted);font-size:11px}
 
 <script>
 const translations={
-uk:{
+uk:{locationDirections:"Прокласти маршрут у Google Maps →",locationParkingText:"Можна припаркуватися безпосередньо перед офісом або на прилеглому паркувальному майданчику.",locationParking:"Паркування для клієнтів",locationOffice:"KANCELAR. · Офіс",locationIntro:"Карта показує справжнє розташування нашого офісу з висоти пташиного польоту.",locationTitle:"Знайдіть нас у Ліберці.",locationEyebrow:"Наша адреса",navLocation:"Як нас знайти",
 navServices:"Послуги",navBooking:"Записатися",navAbout:"Про нас",navContact:"Контакти",
 eyebrow:"Особистий підхід · Ліберець",headline:"Ми поруч, коли вам потрібна допомога.",heroText:"Допомагаємо громадянам України з документами, адміністративними питаннями та орієнтацією в житті в Чехії. Понад 20 років досвіду та індивідуальний підхід до кожного клієнта.",heroButton:"Обрати час зустрічі",years:"років досвіду",
 servicesEyebrow:"Чим ми допомагаємо",servicesTitle:"Наші послуги",servicesIntro:"Практична допомога в питаннях, які мають значення.",
@@ -266,7 +310,7 @@ bookingEyebrow:"Зустріч у зручний для вас час",bookingTi
 step1:"01 · Послуга",serviceLabel:"З чим вам потрібна допомога?",optDocs:"Документи та довіреності",optCar:"Документи на автомобілі",optConsult:"Консультація щодо Чехії",optCompany:"Створення компанії",optOther:"Інше питання",step2:"02 · Дата",dateLabel:"Оберіть день",calendarHint:"Сірі дати недоступні для запису.",step3:"03 · Час",timeLabel:"Оберіть вільний час",datePrompt:"Спочатку оберіть дату.",step4:"04 · Контакт",nameLabel:"Ім'я та прізвище",phoneLabel:"Телефон",emailLabel:"E-mail (необов'язково)",noteLabel:"Коротко опишіть питання (необов'язково)",submit:"Надіслати запит на зустріч",privacyHint:"Надсилаючи запит, ви погоджуєтеся, що ми використаємо ваші контактні дані лише для відповіді щодо зустрічі.",aboutEyebrow:"Хто ми",aboutTitle:"За кожною справою стоять люди.",aboutP1:"Ми невелика сімейна команда з Ліберця. Уже понад 20 років допомагаємо людям вирішувати різні адміністративні та документальні питання.",aboutP2:"Для нас важливо не просто виконати роботу, а зрозуміти вашу ситуацію, пояснити кожен крок і бути поруч протягом усього процесу.",aboutP3:"Ми спілкуємося українською, російською та чеською мовами.",experienceText:"років досвіду та особистого підходу",contactEyebrow:"Ми готові допомогти",contactTitle:"Поговорімо про вашу ситуацію.",contactText:"Напишіть або зателефонуйте нам. Разом знайдемо відповідне рішення.",phone:"Телефон",
 months:["Січень","Лютий","Березень","Квітень","Травень","Червень","Липень","Серпень","Вересень","Жовтень","Листопад","Грудень"],days:["Пн","Вт","Ср","Чт","Пт","Сб","Нд"],noTimes:"На цю дату немає доступного часу.",pickDate:"Спочатку оберіть дату.",success:"Це демонстраційна версія: заявку не було надіслано.",closed:"Субота та неділя недоступні для запису."
 },
-cs:{
+cs:{locationDirections:"Naplánovat trasu v Google Maps →",locationParkingText:"Zaparkovat můžete přímo před kanceláří nebo na přilehlém parkovišti.",locationParking:"Parkování pro klienty",locationOffice:"KANCELAR. · Kancelář",locationIntro:"Mapa ukazuje skutečnou polohu naší kanceláře z ptačí perspektivy.",locationTitle:"Najdete nás v Liberci.",locationEyebrow:"Naše adresa",navLocation:"Kde nás najdete",
 navServices:"Služby",navBooking:"Rezervace",navAbout:"O nás",navContact:"Kontakt",
 eyebrow:"Osobní přístup · Liberec",headline:"Jsme tu, když potřebujete pomoc.",heroText:"Pomáháme lidem z Ukrajiny s dokumenty, administrativou a orientací v životě v České republice. Více než 20 let zkušeností a individuální přístup ke každému klientovi.",heroButton:"Vybrat termín schůzky",years:"let zkušeností",
 servicesEyebrow:"S čím pomáháme",servicesTitle:"Naše služby",servicesIntro:"Praktická pomoc v záležitostech, na kterých záleží.",
@@ -275,7 +319,7 @@ bookingEyebrow:"Schůzka v čase, který vám vyhovuje",bookingTitle:"Domluvme s
 step1:"01 · Služba",serviceLabel:"S čím potřebujete pomoci?",optDocs:"Dokumenty a plné moci",optCar:"Dokumenty k vozidlům",optConsult:"Konzultace k českému prostředí",optCompany:"Založení společnosti",optOther:"Jiný dotaz",step2:"02 · Datum",dateLabel:"Vyberte den",calendarHint:"Šedé dny nejsou pro rezervaci dostupné.",step3:"03 · Čas",timeLabel:"Vyberte volný čas",datePrompt:"Nejprve vyberte datum.",step4:"04 · Kontakt",nameLabel:"Jméno a příjmení",phoneLabel:"Telefon",emailLabel:"E-mail (nepovinné)",noteLabel:"Stručně popište svůj dotaz (nepovinné)",submit:"Odeslat žádost o schůzku",privacyHint:"Odesláním žádosti souhlasíte s použitím kontaktních údajů pouze za účelem odpovědi ohledně schůzky.",aboutEyebrow:"Kdo jsme",aboutTitle:"Za každým případem jsou lidé.",aboutP1:"Jsme malý rodinný tým z Liberce. Již více než 20 let pomáháme lidem řešit různé administrativní záležitosti a dokumenty.",aboutP2:"Nejde nám jen o vyřízení úkolu. Chceme porozumět vaší situaci, vysvětlit každý krok a být vám oporou během celého procesu.",aboutP3:"Komunikujeme ukrajinsky, rusky a česky.",experienceText:"let zkušeností a osobního přístupu",contactEyebrow:"Rádi vám pomůžeme",contactTitle:"Pojďme probrat vaši situaci.",contactText:"Napište nám nebo zavolejte. Společně najdeme vhodné řešení.",phone:"Telefon",
 months:["Leden","Únor","Březen","Duben","Květen","Červen","Červenec","Srpen","Září","Říjen","Listopad","Prosinec"],days:["Po","Út","St","Čt","Pá","So","Ne"],noTimes:"Pro toto datum nejsou dostupné časy.",pickDate:"Nejprve vyberte datum.",success:"Toto je ukázková verze: žádost nebyla odeslána.",closed:"Neděle a pondělí jsou v ukázce zavřené."
 },
-ru:{
+ru:{locationDirections:"Построить маршрут в Google Maps →",locationParkingText:"Можно припарковаться прямо перед офисом или на прилегающей парковке.",locationParking:"Парковка для клиентов",locationOffice:"KANCELAR. · Офис",locationIntro:"Карта показывает реальное расположение нашего офиса с высоты птичьего полёта.",locationTitle:"Найдите нас в Либерце.",locationEyebrow:"Наш адрес",navLocation:"Как нас найти",
 navServices:"Услуги",navBooking:"Запись",navAbout:"О нас",navContact:"Контакты",
 eyebrow:"Личный подход · Либерец",headline:"Мы рядом, когда вам нужна помощь.",heroText:"Помогаем гражданам Украины с документами, административными вопросами и адаптацией к жизни в Чехии. Более 20 лет опыта и индивидуальный подход к каждому клиенту.",heroButton:"Выбрать время встречи",years:"лет опыта",
 servicesEyebrow:"Чем мы помогаем",servicesTitle:"Наши услуги",servicesIntro:"Практическая помощь в важных для вас вопросах.",
