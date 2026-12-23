@@ -10,7 +10,7 @@ const json = (data, status=200) => new Response(JSON.stringify(data), {status, h
 const validDate = s => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s+"T12:00:00Z"));
 const id = () => crypto.randomUUID();
 async function init(db){ for (const sql of SCHEMA) await db.prepare(sql).run(); }
-function b64url(bytes){let binary="";for(const b of bytes)binary+=String.fromCharCode(b);return btoa(binary).replace(/=/g,"").replace(/\\+/g,"-").replace(/\\//g,"_");}
+function b64url(bytes){let binary="";for(const b of bytes)binary+=String.fromCharCode(b);return btoa(binary).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");}
 async function sessionSignature(expiry, password){
   const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(password),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
   return b64url(new Uint8Array(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode("darek-admin:"+expiry))));
@@ -20,7 +20,7 @@ async function admin(request, env){
   const cookie=(request.headers.get("cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith("darek_admin="));
   if(cookie){
     const value=cookie.slice("darek_admin=".length),parts=value.split(".");
-    if(parts.length===2 && /^\\d+$/.test(parts[0]) && Number(parts[0])>Math.floor(Date.now()/1000)){
+    if(parts.length===2 && /^\d+$/.test(parts[0]) && Number(parts[0])>Math.floor(Date.now()/1000)){
       const expected=await sessionSignature(parts[0],env.ADMIN_PASSWORD);
       if(parts[1]===expected)return true;
     }
