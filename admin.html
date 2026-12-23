@@ -8,6 +8,7 @@
 <main class="shell main hidden" id="app"><section class="welcome"><div><h1>Appointments</h1><div class="muted">Shared live schedule for the office.</div></div><div class="muted" id="todayLabel"></div></section>
 <section class="stats"><div class="stat"><span>Today's appointments</span><strong id="todayCount">0</strong></div><div class="stat"><span>New requests</span><strong id="newCount">0</strong></div><div class="stat"><span>Blocked days</span><strong id="blockedCount">0</strong></div></section>
 <div class="actions"><button class="btn" id="addAppointmentBtn">＋ Add appointment</button><button class="btn danger" id="blockBtn" type="button">▦ Block mode</button><span class="muted" id="calendarModeHint" style="align-self:center"></span></div>
+<div id="notificationPanel" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:-5px 0 18px"><button class="btn secondary" id="enableNotificationsBtn" type="button">Enable phone notifications</button><button class="btn secondary hidden" id="testNotificationsBtn" type="button">Send test notification</button><span class="muted" id="notificationStatus" role="status">Notifications are not enabled on this phone.</span></div>
 <div class="layout"><section class="panel calendar-panel"><div class="panelhead"><h2>Office calendar</h2><div style="display:flex;align-items:center;gap:10px"><span class="muted" id="listCount"></span><button class="refresh-btn" id="refreshBtn" type="button">↻ Refresh</button></div></div><div class="calendar-head"><button id="prev">‹</button><strong id="month"></strong><button id="next">›</button></div><div class="days" id="calendar"></div><div class="calendar-legend"><span><i class="swatch free"></i> Available</span><span><i class="swatch booked"></i> Has appointments</span><span><i class="swatch closed"></i> Closed / unavailable</span><span><i class="swatch block"></i> Blocked</span></div><div id="dayDetail" class="day-detail"><div class="muted">Select a date to view its appointments.</div></div></section></div>
 <div class="notice">This is the first connected version. Appointment requests are stored in the shared database. Please test with sample bookings before relying on it for customers.</div></main>
 
@@ -16,7 +17,7 @@
 const $=id=>document.getElementById(id);let auth=null,appointments=[],blocks=[],shown=new Date(new Date().getFullYear(),new Date().getMonth(),1),selected=null,mode="appointment",pickerMonth=new Date(new Date().getFullYear(),new Date().getMonth(),1),pickerDate=null,pickerTime=null,blockMonth=new Date(new Date().getFullYear(),new Date().getMonth(),1),blockRanges=[],blockDragStart=null,blockDragging=false,blockMoved=false,blockSelection=new Set();const months=["January","February","March","April","May","June","July","August","September","October","November","December"];const today=new Date();$("todayLabel").textContent=today.toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long",year:"numeric"});
 async function api(path,options={}){const r=await fetch(path,{...options,credentials:"same-origin",headers:{"content-type":"application/json",...options.headers}});const data=await r.json().catch(()=>({error:"Unexpected server response"}));if(r.status===401)throw new Error(data.error||"Incorrect password or admin password is not configured.");if(!r.ok)throw new Error(data.error||"Request failed");return data}
 function showApp(){ $("login").classList.add("hidden");$("app").classList.remove("hidden");$("userState").textContent="Signed in · Admin"; }
-$("loginForm").onsubmit=async e=>{e.preventDefault();$("loginError").textContent="";try{await api("/api/admin/login",{method:"POST",body:JSON.stringify({password:$("password").value})});await load();showApp();$("password").value=""}catch(err){$("loginError").textContent=err.message}};
+$("loginForm").onsubmit=async e=>{e.preventDefault();$("loginError").textContent="";try{await api("/api/admin/login",{method:"POST",body:JSON.stringify({password:$("password").value})});await load();showApp();$("password").value="";setupPushNotifications()}catch(err){$("loginError").textContent=err.message}};
 async function restoreSession(){try{await load();showApp()}catch(err){$("login").classList.remove("hidden")}}
 async function load(){const [a,b]=await Promise.all([api("/api/admin/appointments"),api("/api/admin/blocks")]);appointments=a.appointments;blocks=b.blocks;render()}
 function dayKey(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}function isBlocked(k){return blocks.some(b=>k>=b.start_date&&k<=b.end_date)}
@@ -92,5 +93,31 @@ function closeModal(fromPop=false){if(!$("modal").classList.contains("open"))ret
 $("cancel").onclick=()=>closeModal();$("modalClose").onclick=()=>closeModal();$("modal").onclick=e=>{if(e.target===$("modal"))closeModal()};window.addEventListener("popstate",()=>closeModal(true));document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("modal").classList.contains("open"))closeModal()});
 
 $("entryForm").noValidate=true;$("entryForm").onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);try{if(mode==="block"){if(!blockSelection.size)throw new Error("Select at least one date.");await applyBlockChanges(f.get("blockNote")||"");blockSelection.clear();closeModal();e.target.reset();await load();return}if(!f.get("name")||f.get("name").trim().length<2)throw new Error("Please enter the customer name.");if(!pickerDate||!pickerTime)throw new Error("Please choose an available date and time.");await api("/api/admin/appointments",{method:"POST",body:JSON.stringify({name:f.get("name"),date:pickerDate,phone:"Not provided",service:"other",time:pickerTime})});closeModal();e.target.reset();selected=pickerDate;await load()}catch(err){$("formError").textContent=err.message}};
-renderCalendar();restoreSession();setInterval(()=>{if(!document.hidden&&!$("app").classList.contains("hidden"))load().catch(()=>{})},12000);document.addEventListener("visibilitychange",()=>{if(!document.hidden&&!$("app").classList.contains("hidden"))load().catch(()=>{})});window.addEventListener("focus",()=>{if(!$("app").classList.contains("hidden"))load().catch(()=>{})});
+
+async function setupPushNotifications(){
+ const status=$("notificationStatus"),enable=$("enableNotificationsBtn"),test=$("testNotificationsBtn");
+ if(!("serviceWorker" in navigator)||!("PushManager" in window)||!("Notification" in window)){status.textContent="This browser does not support web push. Open the admin page in Chrome.";return}
+ try{
+  await navigator.serviceWorker.register("/sw.js");
+  const reg=await navigator.serviceWorker.ready,existing=await reg.pushManager.getSubscription();
+  if(Notification.permission==="granted"&&existing){enable.textContent="Notifications enabled";enable.disabled=true;test.classList.remove("hidden");status.textContent="This phone is subscribed to appointment alerts.";return}
+  if(Notification.permission==="denied"){status.textContent="Notifications are blocked in Android site settings. Allow them for this website, then reload.";return}
+ }catch(e){status.textContent="Could not prepare notifications: "+e.message}
+}
+$("enableNotificationsBtn").onclick=async()=>{
+ const status=$("notificationStatus"),btn=$("enableNotificationsBtn");btn.disabled=true;status.textContent="Requesting notification permission…";
+ try{
+  const permission=await Notification.requestPermission();
+  if(permission!=="granted")throw new Error("Permission was not granted. Allow notifications for this site in Android settings.");
+  const reg=await navigator.serviceWorker.ready,keyData=await api("/api/push/public-key");
+  const applicationServerKey=Uint8Array.from(atob(keyData.publicKey.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-keyData.publicKey.length%4)%4)),c=>c.charCodeAt(0));
+  let subscription=await reg.pushManager.getSubscription();
+  if(!subscription)subscription=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey});
+  await api("/api/admin/push/subscribe",{method:"POST",body:JSON.stringify({subscription:subscription.toJSON()})});
+  btn.textContent="Notifications enabled";status.textContent="This phone is subscribed to appointment alerts."; $("testNotificationsBtn").classList.remove("hidden");
+ }catch(e){status.textContent=e.message;btn.disabled=false}
+};
+$("testNotificationsBtn").onclick=async()=>{const status=$("notificationStatus");status.textContent="Sending test notification…";try{await api("/api/admin/push/test",{method:"POST",body:"{}"});status.textContent="Test sent. Check your Android notifications."}catch(e){status.textContent=e.message}};
+
+renderCalendar();restoreSession().then(()=>{if(!$("app").classList.contains("hidden"))setupPushNotifications()});setInterval(()=>{if(!document.hidden&&!$("app").classList.contains("hidden"))load().catch(()=>{})},12000);document.addEventListener("visibilitychange",()=>{if(!document.hidden&&!$("app").classList.contains("hidden"))load().catch(()=>{})});window.addEventListener("focus",()=>{if(!$("app").classList.contains("hidden"))load().catch(()=>{})});
 </script></body></html>
