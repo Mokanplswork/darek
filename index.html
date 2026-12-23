@@ -330,7 +330,7 @@ document.getElementById('bookingForm').addEventListener('submit',async e=>{
  try{
   const response=await fetch('/api/appointments',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
   const data=await response.json();if(!response.ok)throw new Error(data.error||'Could not send booking');
-  box.textContent=data.message;box.classList.add('show');form.reset();selectedDate=null;selectedTime=null;await loadAvailability();
+  box.textContent=data.message;box.classList.add('show');document.getElementById('fullName').value='';document.getElementById('phone').value='';document.getElementById('email').value='';document.getElementById('note').value='';selectedTime=null;await loadAvailability();
  }catch(error){box.textContent=error.message;box.classList.add('show')}
  finally{submit.disabled=false}
 });
