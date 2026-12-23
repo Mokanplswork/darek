@@ -80,13 +80,16 @@ function appointmentDateLabel(date){
  const [year,month,day]=date.split("-").map(Number);
  const target=Date.UTC(year,month-1,day);
  const daysAway=Math.round((target-today)/86400000);
- if(daysAway===0)return "Today";
- if(daysAway===1)return "Tomorrow";
- const weekday=new Intl.DateTimeFormat("en-GB",{timeZone:"UTC",weekday:"long"}).format(new Date(target));
+ if(daysAway===0)return "Сьогодні";
+ if(daysAway===1)return "Завтра";
+ const weekdayIndex=new Date(target).getUTCDay();
+ const weekdays=["у неділю","у понеділок","у вівторок","у середу","у четвер","у п’ятницю","у суботу"];
+ const weekday=weekdays[weekdayIndex];
  const todayWeekday=new Date(today).getUTCDay();
  const mondayOfThisWeek=today-((todayWeekday+6)%7)*86400000;
  if(target>=mondayOfThisWeek&&target<mondayOfThisWeek+7*86400000)return weekday;
- return new Intl.DateTimeFormat("en-GB",{timeZone:"UTC",weekday:"long",day:"numeric",month:"long"}).format(new Date(target));
+ const fullDate=new Intl.DateTimeFormat("uk-UA",{timeZone:"UTC",day:"numeric",month:"long"}).format(new Date(target));
+ return weekday+", "+fullDate;
 }
 export default {
  async fetch(request, env, ctx){
@@ -129,7 +132,7 @@ export default {
     try {
       await env.DB.prepare("INSERT INTO appointments(id,customer_name,phone,email,service,note,date,time,status,source) VALUES(?,?,?,?,?,?,?,?, 'pending','web')").bind(appointmentId,name.trim(),phone.trim(),String(email).slice(0,160),service,String(note).slice(0,1000),date,time).run();
     } catch(e){ if(String(e).toLowerCase().includes("unique")) return json({error:"That time has just been booked. Please choose another time."},409); throw e; }
-    if(ctx&&typeof ctx.waitUntil==="function")ctx.waitUntil(sendPushToAll(env.DB,env,{title:"New appointment request",body:name.trim()+" · "+appointmentDateLabel(date)+" at "+time,url:"/admin.html"}));
+    if(ctx&&typeof ctx.waitUntil==="function")ctx.waitUntil(sendPushToAll(env.DB,env,{title:"Нова заявка на запис",body:name.trim()+" · "+appointmentDateLabel(date)+" о "+time,url:"/admin.html"}));
     return json({ok:true,id:appointmentId,message:"Your appointment request has been received. The office will contact you to confirm it."},201);
    }
    if(url.pathname==="/api/push/public-key" && request.method==="GET") return json({publicKey:VAPID_PUBLIC_KEY});
@@ -148,7 +151,7 @@ export default {
     if(url.pathname==="/api/admin/push/test" && request.method==="POST"){
       const count=(await env.DB.prepare("SELECT COUNT(*) AS n FROM push_subscriptions").first()).n;
       if(!count)return json({error:"No phone is subscribed yet."},404);
-      await sendPushToAll(env.DB,env,{title:"KANCELAR. notifications",body:"Push notifications are working on this phone.",url:"/admin.html"});
+      await sendPushToAll(env.DB,env,{title:"Сповіщення KANCELAR.",body:"Сповіщення на цьому телефоні працюють.",url:"/admin.html"});
       return json({ok:true});
     }
     if(url.pathname==="/api/admin/appointments" && request.method==="GET"){
