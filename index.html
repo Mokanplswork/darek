@@ -84,7 +84,7 @@ h1{font-size:clamp(42px,5vw,64px);color:var(--green);margin-bottom:23px}
 .submit-row{margin-top:20px}
 .submit-row .btn{width:100%}
 .form-hint{font-size:10px;color:var(--muted);margin-top:10px}
-.success{display:none;margin-top:16px;background:#edf2eb;border:1px solid #cbd9c9;color:#34513b;border-radius:6px;padding:14px;font-size:12px}
+.success{display:none;margin-top:16px;background:#edf2eb;border:1px solid #cbd9c9;color:#34513b;border-radius:6px;padding:14px;font-size:12px}.success.show{display:block}.success.error{background:#fbeceb;border-color:#e5b8b5;color:#9b2c26}
 .about{padding:95px 0}
 .about-grid{display:grid;grid-template-columns:.9fr 1.1fr;align-items:center;gap:70px}
 .about-image{min-height:410px;border-radius:6px;background:url('https://images.unsplash.com/photo-1524758631624-e2822e304c36?auto=format&fit=crop&w=1000&q=85') center/cover}
@@ -329,9 +329,9 @@ document.getElementById('bookingForm').addEventListener('submit',async e=>{
  const payload={name:document.getElementById('fullName').value,phone:document.getElementById('phone').value,email:document.getElementById('email').value,service:document.getElementById('service').value,note:document.getElementById('note').value,date:selectedDate,time:selectedTime};
  try{
   const response=await fetch('/api/appointments',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
-  const data=await response.json();if(!response.ok)throw new Error(data.error||'Could not send booking');
-  box.textContent=data.message;box.classList.add('show');document.getElementById('fullName').value='';document.getElementById('phone').value='';document.getElementById('email').value='';document.getElementById('note').value='';selectedTime=null;await loadAvailability();
- }catch(error){box.textContent=error.message;box.classList.add('show')}
+  const data=await response.json();if(!response.ok){const error=new Error(data.error||'Could not send booking');error.status=response.status;throw error;}
+  box.textContent=data.message;box.classList.remove('error');box.classList.add('show');document.getElementById('fullName').value='';document.getElementById('phone').value='';document.getElementById('email').value='';document.getElementById('note').value='';selectedTime=null;await loadAvailability();
+ }catch(error){if(error.status===409){selectedTime=null;await loadAvailability()}box.textContent=error.message;box.classList.add('error','show')}
  finally{submit.disabled=false}
 });
 document.getElementById('year').textContent=new Date().getFullYear();
