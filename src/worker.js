@@ -7,7 +7,7 @@ const SCHEMA = [
   "CREATE UNIQUE INDEX IF NOT EXISTS appointments_slot_unique ON appointments(date,time) WHERE status IN ('pending','confirmed')"
 ];
 const json = (data, status=200) => new Response(JSON.stringify(data), {status, headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
-const validDate = s => /^\\d{4}-\\d{2}-\\d{2}$/.test(s) && !Number.isNaN(Date.parse(s+"T12:00:00Z"));
+const validDate = s => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s+"T12:00:00Z"));
 const id = () => crypto.randomUUID();
 async function init(db){ for (const sql of SCHEMA) await db.prepare(sql).run(); }
 function admin(request, env){
@@ -28,7 +28,7 @@ export default {
    if(url.pathname==="/api/health" && request.method==="GET") return json({ok:true});
    if(url.pathname==="/api/availability" && request.method==="GET"){
     const month=url.searchParams.get("month")||"";
-    if(!/^\\d{4}-\\d{2}$/.test(month)) return json({error:"Invalid month."},400);
+    if(!/^\d{4}-\d{2}$/.test(month)) return json({error:"Invalid month."},400);
     const start=month+"-01", end=month+"-31";
     const [booked,blocks]=await Promise.all([
       env.DB.prepare("SELECT date,time FROM appointments WHERE date BETWEEN ? AND ? AND status IN ('pending','confirmed')").bind(start,end).all(),
