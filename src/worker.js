@@ -1,0 +1,85 @@
+const TIMES = ["09:00","10:00","11:00","13:00","14:00","15:00"];
+const SCHEMA = [
+  "CREATE TABLE IF NOT EXISTS appointments (id TEXT PRIMARY KEY, customer_name TEXT NOT NULL, phone TEXT NOT NULL, email TEXT, service TEXT NOT NULL, note TEXT, date TEXT NOT NULL, time TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', source TEXT NOT NULL DEFAULT 'web', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)",
+  "CREATE TABLE IF NOT EXISTS blocked_dates (id TEXT PRIMARY KEY, start_date TEXT NOT NULL, end_date TEXT NOT NULL, note TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)",
+  "CREATE INDEX IF NOT EXISTS appointments_date_idx ON appointments(date)",
+  "CREATE INDEX IF NOT EXISTS blocked_dates_range_idx ON blocked_dates(start_date,end_date)",
+  "CREATE UNIQUE INDEX IF NOT EXISTS appointments_slot_unique ON appointments(date,time) WHERE status IN ('pending','confirmed')"
+];
+const json = (data, status=200) => new Response(JSON.stringify(data), {status, headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
+const validDate = s => /^\\d{4}-\\d{2}-\\d{2}$/.test(s) && !Number.isNaN(Date.parse(s+"T12:00:00Z"));
+const id = () => crypto.randomUUID();
+async function init(db){ for (const sql of SCHEMA) await db.prepare(sql).run(); }
+function admin(request, env){
+  if(!env.ADMIN_PASSWORD) return false;
+  const h=request.headers.get("authorization")||"";
+  if(!h.startsWith("Basic ")) return false;
+  try { const raw=atob(h.slice(6)); const i=raw.indexOf(":"); return i>=0 && raw.slice(i+1)===env.ADMIN_PASSWORD; } catch { return false; }
+}
+function blocked(date, rows){ return rows.some(x=>date>=x.start_date && date<=x.end_date); }
+export default {
+ async fetch(request, env){
+  const url=new URL(request.url);
+  if(!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
+  if(request.method==="OPTIONS") return new Response(null,{status:204,headers:{"access-control-allow-origin":url.origin,"access-control-allow-methods":"GET,POST,DELETE,OPTIONS","access-control-allow-headers":"content-type,authorization"}});
+  if(!env.DB) return json({error:"Database binding DB is not configured."},503);
+  try {
+   await init(env.DB);
+   if(url.pathname==="/api/health" && request.method==="GET") return json({ok:true});
+   if(url.pathname==="/api/availability" && request.method==="GET"){
+    const month=url.searchParams.get("month")||"";
+    if(!/^\\d{4}-\\d{2}$/.test(month)) return json({error:"Invalid month."},400);
+    const start=month+"-01", end=month+"-31";
+    const [booked,blocks]=await Promise.all([
+      env.DB.prepare("SELECT date,time FROM appointments WHERE date BETWEEN ? AND ? AND status IN ('pending','confirmed')").bind(start,end).all(),
+      env.DB.prepare("SELECT start_date,end_date FROM blocked_dates WHERE end_date>=? AND start_date<=?").bind(start,end).all()
+    ]);
+    const unavailable=blocks.results.flatMap(b=>{const out=[];let d=new Date(b.start_date+"T12:00:00Z"),last=new Date(b.end_date+"T12:00:00Z");while(d<=last&&out.length<370){out.push(d.toISOString().slice(0,10));d.setUTCDate(d.getUTCDate()+1)}return out});
+    return json({times:TIMES,booked:booked.results,blocked:[...new Set(unavailable)]});
+   }
+   if(url.pathname==="/api/appointments" && request.method==="POST"){
+    const body=await request.json();
+    const {name,phone,email="",service,note="",date,time}=body||{};
+    if(typeof name!=="string"||name.trim().length<2||name.length>120||typeof phone!=="string"||phone.trim().length<5||phone.length>40||typeof service!=="string"||service.length>40||!validDate(date)||!TIMES.includes(time)) return json({error:"Please check the required booking details."},400);
+    const d=new Date(date+"T12:00:00Z"); if(d.getUTCDay()===0||d.getUTCDay()===1||date<new Date().toISOString().slice(0,10)) return json({error:"This date is not available."},409);
+    const blocks=(await env.DB.prepare("SELECT start_date,end_date FROM blocked_dates WHERE end_date>=? AND start_date<=?").bind(date,date).all()).results;
+    if(blocked(date,blocks)) return json({error:"This date is blocked. Please choose another date."},409);
+    const appointmentId=id();
+    try {
+      await env.DB.prepare("INSERT INTO appointments(id,customer_name,phone,email,service,note,date,time,status,source) VALUES(?,?,?,?,?,?,?,?, 'pending','web')").bind(appointmentId,name.trim(),phone.trim(),String(email).slice(0,160),service,String(note).slice(0,1000),date,time).run();
+    } catch(e){ if(String(e).toLowerCase().includes("unique")) return json({error:"That time has just been booked. Please choose another time."},409); throw e; }
+    return json({ok:true,id:appointmentId,message:"Your appointment request has been received. The office will contact you to confirm it."},201);
+   }
+   if(url.pathname.startsWith("/api/admin/")){
+    if(!admin(request,env)) return json({error:env.ADMIN_PASSWORD?"Authentication required.":"Admin password is not configured in Cloudflare yet."},401);
+    if(url.pathname==="/api/admin/appointments" && request.method==="GET"){
+      const rows=await env.DB.prepare("SELECT * FROM appointments WHERE status IN ('pending','confirmed') ORDER BY date,time").all(); return json({appointments:rows.results});
+    }
+    if(url.pathname==="/api/admin/appointments" && request.method==="POST"){
+      const b=await request.json(); const {name,phone,email="",service="other",note="",date,time}=b||{};
+      if(typeof name!=="string"||name.trim().length<2||typeof phone!=="string"||phone.trim().length<5||!validDate(date)||!TIMES.includes(time)) return json({error:"Please complete name, phone, date and time."},400);
+      const blocks=(await env.DB.prepare("SELECT start_date,end_date FROM blocked_dates WHERE end_date>=? AND start_date<=?").bind(date,date).all()).results;
+      if(blocked(date,blocks)) return json({error:"This date is blocked."},409);
+      const appointmentId=id();
+      try{await env.DB.prepare("INSERT INTO appointments(id,customer_name,phone,email,service,note,date,time,status,source) VALUES(?,?,?,?,?,?,?,?, 'confirmed','phone')").bind(appointmentId,name.trim(),phone.trim(),String(email).slice(0,160),service,String(note).slice(0,1000),date,time).run()}catch(e){if(String(e).toLowerCase().includes("unique"))return json({error:"This time is already taken."},409);throw e}
+      return json({ok:true,id:appointmentId},201);
+    }
+    if(url.pathname==="/api/admin/blocks" && request.method==="GET"){
+      const rows=await env.DB.prepare("SELECT * FROM blocked_dates ORDER BY start_date").all();return json({blocks:rows.results});
+    }
+    if(url.pathname==="/api/admin/blocks" && request.method==="POST"){
+      const b=await request.json();const {startDate,endDate,note=""}=b||{};
+      if(!validDate(startDate)||!validDate(endDate)||endDate<startDate)return json({error:"Choose a valid date range."},400);
+      const blockId=id();await env.DB.prepare("INSERT INTO blocked_dates(id,start_date,end_date,note) VALUES(?,?,?,?)").bind(blockId,startDate,endDate,String(note).slice(0,200)).run();return json({ok:true,id:blockId},201);
+    }
+    if(url.pathname.startsWith("/api/admin/appointments/") && request.method==="DELETE"){
+      const appointmentId=url.pathname.split("/").pop();await env.DB.prepare("UPDATE appointments SET status='cancelled' WHERE id=?").bind(appointmentId).run();return json({ok:true});
+    }
+    if(url.pathname.startsWith("/api/admin/blocks/") && request.method==="DELETE"){
+      const blockId=url.pathname.split("/").pop();await env.DB.prepare("DELETE FROM blocked_dates WHERE id=?").bind(blockId).run();return json({ok:true});
+    }
+   }
+   return json({error:"Not found."},404);
+  }catch(e){return json({error:"Server error.",detail:env.ENVIRONMENT==="development"?String(e):undefined},500)}
+ }
+};
