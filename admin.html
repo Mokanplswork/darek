@@ -29,33 +29,46 @@ function pickerUnavailable(key){const dt=new Date(key+"T12:00:00");return key<da
 function renderAppointmentCalendar(){const root=$("appointmentCalendar");if(!root)return;root.innerHTML="";$("appointmentMonth").textContent=months[pickerMonth.getMonth()]+" "+pickerMonth.getFullYear();["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].forEach(x=>{const e=document.createElement("div");e.className="dayname";e.textContent=x;root.append(e)});const offset=(new Date(pickerMonth.getFullYear(),pickerMonth.getMonth(),1).getDay()+6)%7;for(let i=0;i<offset;i++)root.append(document.createElement("div"));const count=new Date(pickerMonth.getFullYear(),pickerMonth.getMonth()+1,0).getDate();for(let d=1;d<=count;d++){const dt=new Date(pickerMonth.getFullYear(),pickerMonth.getMonth(),d),key=dt.getFullYear()+"-"+String(dt.getMonth()+1).padStart(2,"0")+"-"+String(d).padStart(2,"0"),btn=document.createElement("button"),blocked=isBlocked(key),taken=appointments.some(a=>a.date===key&&(a.status==="pending"||a.status==="confirmed")),closed=dt.getDay()===0||dt.getDay()===6||key<dayKey(new Date());btn.type="button";btn.className="picker-date";btn.textContent=d;if(blocked)btn.classList.add("blocked");else if(taken)btn.classList.add("booked");else if(closed)btn.classList.add("closed");if(pickerDate===key)btn.classList.add("chosen");btn.disabled=blocked||taken||closed;btn.onclick=()=>{pickerDate=key;pickerTime=null;$("entryForm").elements.namedItem("date").value=key;$("appointmentDateLabel").textContent="Selected date: "+key;renderAppointmentCalendar();renderTimeOptions()};root.append(btn)}}
 $("appointmentPrev").onclick=()=>{pickerMonth=new Date(pickerMonth.getFullYear(),pickerMonth.getMonth()-1,1);renderAppointmentCalendar()};
 $("appointmentNext").onclick=()=>{pickerMonth=new Date(pickerMonth.getFullYear(),pickerMonth.getMonth()+1,1);renderAppointmentCalendar()};
-function renderBlockCalendar(){const root=$("blockCalendar");if(!root)return;root.innerHTML="";$("blockMonth").textContent=months[blockMonth.getMonth()]+" "+blockMonth.getFullYear();["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].forEach(x=>{const e=document.createElement("div");e.className="dayname";e.textContent=x;root.append(e)});const offset=(new Date(blockMonth.getFullYear(),blockMonth.getMonth(),1).getDay()+6)%7;for(let i=0;i<offset;i++)root.append(document.createElement("div"));const count=new Date(blockMonth.getFullYear(),blockMonth.getMonth()+1,0).getDate();for(let d=1;d<=count;d++){const dt=new Date(blockMonth.getFullYear(),blockMonth.getMonth(),d),key=dt.getFullYear()+"-"+String(dt.getMonth()+1).padStart(2,"0")+"-"+String(d).padStart(2,"0"),btn=document.createElement("button"),blocked=isBlocked(key),booked=appointments.some(a=>a.date===key&&(a.status==="pending"||a.status==="confirmed")),closed=dt.getDay()===0||dt.getDay()===6||key<dayKey(new Date());btn.type="button";btn.className="picker-date";btn.dataset.date=key;btn.textContent=d;if(blocked)btn.classList.add("blocked");else if(booked)btn.classList.add("booked");else if(closed)btn.classList.add("closed");if(blockSelection.has(key)){btn.classList.add(blocked?"pending-unblock":"pending-block")}btn.disabled=!blocked&&(booked||closed);btn.onclick=()=>{if(blockMoved){blockMoved=false;return}if(blockSelection.has(key))blockSelection.delete(key);else blockSelection.add(key);renderBlockCalendar();renderBlockSelectionHint()};root.append(btn)}}
-let blockPointerId=null,blockDragStartKey=null,blockDragValue=false,blockDragChanged=false;
-function setDraggedBlockDate(key){
+function renderBlockCalendar(){const root=$("blockCalendar");if(!root)return;root.innerHTML="";$("blockMonth").textContent=months[blockMonth.getMonth()]+" "+blockMonth.getFullYear();["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].forEach(x=>{const e=document.createElement("div");e.className="dayname";e.textContent=x;root.append(e)});const offset=(new Date(blockMonth.getFullYear(),blockMonth.getMonth(),1).getDay()+6)%7;for(let i=0;i<offset;i++)root.append(document.createElement("div"));const count=new Date(blockMonth.getFullYear(),blockMonth.getMonth()+1,0).getDate();for(let d=1;d<=count;d++){const dt=new Date(blockMonth.getFullYear(),blockMonth.getMonth(),d),key=dt.getFullYear()+"-"+String(dt.getMonth()+1).padStart(2,"0")+"-"+String(d).padStart(2,"0"),btn=document.createElement("button"),blocked=isBlocked(key),booked=appointments.some(a=>a.date===key&&(a.status==="pending"||a.status==="confirmed")),closed=dt.getDay()===0||dt.getDay()===6||key<dayKey(new Date());btn.type="button";btn.className="picker-date";btn.dataset.date=key;btn.textContent=d;if(blocked)btn.classList.add("blocked");else if(booked)btn.classList.add("booked");else if(closed)btn.classList.add("closed");if(blockSelection.has(key)){btn.classList.add(blocked?"pending-unblock":"pending-block")}btn.disabled=!blocked&&(booked||closed);root.append(btn)}}
+let blockPointerId=null,blockDragValue=false,blockDragChanged=false,blockDragLastKey=null;
+function setBlockDateSelection(key,value){
  const btn=$("blockCalendar").querySelector('[data-date="'+key+'"]');
  if(!btn||btn.disabled)return;
- if(blockDragValue){blockSelection.add(key)}else{blockSelection.delete(key)}
+ if(value)blockSelection.add(key);else blockSelection.delete(key);
  const blocked=isBlocked(key);
- btn.classList.toggle("pending-block",blockDragValue&&!blocked);
- btn.classList.toggle("pending-unblock",!blockDragValue&&blocked);
- blockDragChanged=true;
+ btn.classList.toggle("pending-block",value&&!blocked);
+ btn.classList.toggle("pending-unblock",value&&blocked);
 }
 $("blockCalendar").addEventListener("pointerdown",e=>{
- const btn=e.target.closest(".picker-date");if(!btn||btn.disabled)return;
- blockPointerId=e.pointerId;blockDragStartKey=btn.dataset.date;blockDragValue=!blockSelection.has(btn.dataset.date);blockDragChanged=false;
-});
-$("blockCalendar").addEventListener("pointermove",e=>{
- if(blockPointerId===null||e.pointerId!==blockPointerId)return;
- const el=document.elementFromPoint(e.clientX,e.clientY),btn=el&&el.closest("#blockCalendar .picker-date");
+ const btn=e.target.closest("#blockCalendar .picker-date");
  if(!btn||btn.disabled)return;
- if(btn.dataset.date===blockDragStartKey)return;
- setDraggedBlockDate(btn.dataset.date);
+ e.preventDefault();
+ blockPointerId=e.pointerId;
+ blockDragValue=!blockSelection.has(btn.dataset.date);
+ blockDragChanged=false;
+ blockDragLastKey=btn.dataset.date;
+ setBlockDateSelection(blockDragLastKey,blockDragValue);
+ blockDragChanged=true;
+ try{$("blockCalendar").setPointerCapture(e.pointerId)}catch(_){}
+ renderBlockSelectionHint();
 });
+document.addEventListener("pointermove",e=>{
+ if(blockPointerId===null||e.pointerId!==blockPointerId)return;
+ const el=document.elementFromPoint(e.clientX,e.clientY);
+ const btn=el&&el.closest("#blockCalendar .picker-date");
+ if(!btn||btn.disabled||btn.dataset.date===blockDragLastKey)return;
+ blockDragLastKey=btn.dataset.date;
+ setBlockDateSelection(blockDragLastKey,blockDragValue);
+ blockDragChanged=true;
+ renderBlockSelectionHint();
+},{passive:true});
 function finishBlockDrag(e){
  if(blockPointerId===null||(e&&e.pointerId!==undefined&&e.pointerId!==blockPointerId))return;
- if(blockDragChanged){blockMoved=true;renderBlockSelectionHint();setTimeout(()=>{blockMoved=false},350)}
- blockPointerId=null;blockDragStartKey=null;blockDragChanged=false;
+ blockPointerId=null;
+ blockDragLastKey=null;
+ blockDragChanged=false;
  renderBlockCalendar();
+ renderBlockSelectionHint();
 }
 document.addEventListener("pointerup",finishBlockDrag);
 document.addEventListener("pointercancel",finishBlockDrag);
