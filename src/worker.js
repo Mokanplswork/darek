@@ -96,6 +96,7 @@ export default {
     if(url.pathname==="/api/admin/blocks" && request.method==="POST"){
       const b=await request.json();const {startDate,endDate,note=""}=b||{};
       if(!validDate(startDate)||!validDate(endDate)||endDate<startDate)return json({error:"Choose a valid date range."},400);
+      const booked=await env.DB.prepare("SELECT date FROM appointments WHERE date BETWEEN ? AND ? AND status IN ('pending','confirmed') LIMIT 1").bind(startDate,endDate).first();if(booked)return json({error:"This range includes a date with an appointment. Booked dates cannot be blocked."},409);
       const blockId=id();await env.DB.prepare("INSERT INTO blocked_dates(id,start_date,end_date,note) VALUES(?,?,?,?)").bind(blockId,startDate,endDate,String(note).slice(0,200)).run();return json({ok:true,id:blockId},201);
     }
     if(url.pathname.startsWith("/api/admin/appointments/") && request.method==="DELETE"){
