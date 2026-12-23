@@ -1,11 +1,54 @@
 const TIMES = ["08:00","09:00","10:00","11:00","12:00","13:00","14:00","15:00","16:00"];
 const SCHEMA = [
+  "CREATE TABLE IF NOT EXISTS push_subscriptions (id TEXT PRIMARY KEY, endpoint TEXT UNIQUE NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)",
   "CREATE TABLE IF NOT EXISTS appointments (id TEXT PRIMARY KEY, customer_name TEXT NOT NULL, phone TEXT NOT NULL, email TEXT, service TEXT NOT NULL, note TEXT, date TEXT NOT NULL, time TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', source TEXT NOT NULL DEFAULT 'web', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)",
   "CREATE TABLE IF NOT EXISTS blocked_dates (id TEXT PRIMARY KEY, start_date TEXT NOT NULL, end_date TEXT NOT NULL, note TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)",
   "CREATE INDEX IF NOT EXISTS appointments_date_idx ON appointments(date)",
   "CREATE INDEX IF NOT EXISTS blocked_dates_range_idx ON blocked_dates(start_date,end_date)",
   "CREATE UNIQUE INDEX IF NOT EXISTS appointments_slot_unique ON appointments(date,time) WHERE status IN ('pending','confirmed')"
 ];
+
+const VAPID_PUBLIC_KEY = "BH2ZLA4IVy_-pfPyCo6gEdofNE5fYd7OCXVzOeluWSfOp399ouJXK-Qdxfw3WNKduQLsBJkyjCg6iPmExWJ9yrA";
+const enc = s => new TextEncoder().encode(s);
+function bytesToB64Url(bytes){let s="";for(const b of bytes)s+=String.fromCharCode(b);return btoa(s).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");}
+function fromB64Url(s){const x=s.replace(/-/g,"+").replace(/_/g,"/");return Uint8Array.from(atob(x+"=".repeat((4-x.length%4)%4)),c=>c.charCodeAt(0));}
+function joinBytes(...parts){const out=new Uint8Array(parts.reduce((n,p)=>n+p.length,0));let at=0;for(const p of parts){out.set(p,at);at+=p.length;}return out;}
+async function hkdf(ikm,salt,info,length){const key=await crypto.subtle.importKey("raw",ikm,"HKDF",false,["deriveBits"]);return new Uint8Array(await crypto.subtle.deriveBits({name:"HKDF",hash:"SHA-256",salt,info},key,length*8));}
+async function vapidToken(endpoint,env){
+ const aud=new URL(endpoint).origin,now=Math.floor(Date.now()/1000);
+ const header=bytesToB64Url(enc(JSON.stringify({typ:"JWT",alg:"ES256"})));
+ const payload=bytesToB64Url(enc(JSON.stringify({aud,exp:now+12*60*60,sub:"https://darek.adamv5611.workers.dev/"})));
+ const input=header+"."+payload;
+ const key=await crypto.subtle.importKey("jwk",JSON.parse(env.VAPID_PRIVATE_KEY),{name:"ECDSA",namedCurve:"P-256"},false,["sign"]);
+ const sig=new Uint8Array(await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},key,enc(input)));
+ return input+"."+bytesToB64Url(sig);
+}
+async function sendWebPush(subscription,payload,env){
+ const uaPublic=fromB64Url(subscription.keys.p256dh),authSecret=fromB64Url(subscription.keys.auth);
+ const serverPair=await crypto.subtle.generateKey({name:"ECDH",namedCurve:"P-256"},true,["deriveBits"]);
+ const serverPublic=new Uint8Array(await crypto.subtle.exportKey("raw",serverPair.publicKey));
+ const uaKey=await crypto.subtle.importKey("raw",uaPublic,{name:"ECDH",namedCurve:"P-256"},false,[]);
+ const shared=new Uint8Array(await crypto.subtle.deriveBits({name:"ECDH",public:uaKey},serverPair.privateKey,256));
+ const info=joinBytes(enc("WebPush: info\0"),uaPublic,serverPublic);
+ const ikm=await hkdf(shared,authSecret,info,32);
+ const salt=crypto.getRandomValues(new Uint8Array(16));
+ const cek=await hkdf(ikm,salt,enc("Content-Encoding: aes128gcm\0"),16);
+ const nonce=await hkdf(ikm,salt,enc("Content-Encoding: nonce\0"),12);
+ const aesKey=await crypto.subtle.importKey("raw",cek,{name:"AES-GCM"},false,["encrypt"]);
+ const plain=joinBytes(enc(JSON.stringify(payload)),new Uint8Array([2]));
+ const cipher=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv:nonce},aesKey,plain));
+ const body=joinBytes(salt,new Uint8Array([0,0,16,0]),new Uint8Array([serverPublic.length]),serverPublic,cipher);
+ const jwt=await vapidToken(subscription.endpoint,env);
+ return fetch(subscription.endpoint,{method:"POST",headers:{"TTL":"60","Content-Type":"application/octet-stream","Content-Encoding":"aes128gcm","Authorization":"vapid t="+jwt+", k="+VAPID_PUBLIC_KEY},body});
+}
+async function sendPushToAll(db,env,payload){
+ const rows=(await db.prepare("SELECT id,endpoint,p256dh,auth FROM push_subscriptions").all()).results;
+ await Promise.all(rows.map(async row=>{
+  try{const r=await sendWebPush({endpoint:row.endpoint,keys:{p256dh:row.p256dh,auth:row.auth}},payload,env);if(r.status===404||r.status===410)await db.prepare("DELETE FROM push_subscriptions WHERE id=?").bind(row.id).run();}
+  catch(e){console.error("Push delivery failed",String(e));}
+ }));
+}
+
 const json = (data, status=200) => new Response(JSON.stringify(data), {status, headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
 const validDate = s => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s+"T12:00:00Z"));
 const id = () => crypto.randomUUID();
@@ -31,7 +74,7 @@ async function admin(request, env){
 }
 function blocked(date, rows){ return rows.some(x=>date>=x.start_date && date<=x.end_date); }
 export default {
- async fetch(request, env){
+ async fetch(request, env, ctx){
   const url=new URL(request.url);
   if(!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
   if(request.method==="OPTIONS") return new Response(null,{status:204,headers:{"access-control-allow-origin":url.origin,"access-control-allow-methods":"GET,POST,DELETE,OPTIONS","access-control-allow-headers":"content-type,authorization"}});
@@ -71,10 +114,28 @@ export default {
     try {
       await env.DB.prepare("INSERT INTO appointments(id,customer_name,phone,email,service,note,date,time,status,source) VALUES(?,?,?,?,?,?,?,?, 'pending','web')").bind(appointmentId,name.trim(),phone.trim(),String(email).slice(0,160),service,String(note).slice(0,1000),date,time).run();
     } catch(e){ if(String(e).toLowerCase().includes("unique")) return json({error:"That time has just been booked. Please choose another time."},409); throw e; }
+    if(ctx&&typeof ctx.waitUntil==="function")ctx.waitUntil(sendPushToAll(env.DB,env,{title:"New appointment request",body:name.trim()+" · "+date+" at "+time,url:"/admin.html"}));
     return json({ok:true,id:appointmentId,message:"Your appointment request has been received. The office will contact you to confirm it."},201);
    }
+   if(url.pathname==="/api/push/public-key" && request.method==="GET") return json({publicKey:VAPID_PUBLIC_KEY});
    if(url.pathname.startsWith("/api/admin/")){
     if(!await admin(request,env)) return json({error:env.ADMIN_PASSWORD?"Authentication required.":"Admin password is not configured in Cloudflare yet."},401);
+
+    if(url.pathname==="/api/admin/push/subscribe" && request.method==="POST"){
+      const b=await request.json();const s=b&&b.subscription;
+      if(!s||typeof s.endpoint!=="string"||!s.keys||typeof s.keys.p256dh!=="string"||typeof s.keys.auth!=="string")return json({error:"Invalid push subscription."},400);
+      await env.DB.prepare("INSERT INTO push_subscriptions(id,endpoint,p256dh,auth) VALUES(?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET p256dh=excluded.p256dh,auth=excluded.auth").bind(id(),s.endpoint,s.keys.p256dh,s.keys.auth).run();
+      return json({ok:true});
+    }
+    if(url.pathname==="/api/admin/push/subscribe" && request.method==="DELETE"){
+      const b=await request.json();if(b&&typeof b.endpoint==="string")await env.DB.prepare("DELETE FROM push_subscriptions WHERE endpoint=?").bind(b.endpoint).run();return json({ok:true});
+    }
+    if(url.pathname==="/api/admin/push/test" && request.method==="POST"){
+      const count=(await env.DB.prepare("SELECT COUNT(*) AS n FROM push_subscriptions").first()).n;
+      if(!count)return json({error:"No phone is subscribed yet."},404);
+      await sendPushToAll(env.DB,env,{title:"KANCELAR. notifications",body:"Push notifications are working on this phone.",url:"/admin.html"});
+      return json({ok:true});
+    }
     if(url.pathname==="/api/admin/appointments" && request.method==="GET"){
       const rows=await env.DB.prepare("SELECT * FROM appointments WHERE status IN ('pending','confirmed') ORDER BY date,time").all(); return json({appointments:rows.results});
     }
