@@ -322,6 +322,7 @@ document.getElementById('prevMonth').addEventListener('click',()=>{viewDate=new 
 document.getElementById('nextMonth').addEventListener('click',()=>{viewDate=new Date(viewDate.getFullYear(),viewDate.getMonth()+1,1);loadAvailability()});
 document.getElementById('bookingForm').addEventListener('submit',async e=>{
  e.preventDefault();
+ const form=e.currentTarget;
  if(!selectedDate||!selectedTime){alert(t('datePrompt'));return}
  const submit=e.currentTarget.querySelector('button[type="submit"]'),box=document.getElementById('successMessage');
  submit.disabled=true;box.style.display='block';box.textContent=lang==='cs'?'Odesílám…':lang==='ru'?'Отправка…':'Надсилаємо…';
@@ -329,7 +330,7 @@ document.getElementById('bookingForm').addEventListener('submit',async e=>{
  try{
   const response=await fetch('/api/appointments',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
   const data=await response.json();if(!response.ok)throw new Error(data.error||'Could not send booking');
-  box.textContent=data.message;box.classList.add('show');e.currentTarget.reset();selectedDate=null;selectedTime=null;await loadAvailability();
+  box.textContent=data.message;box.classList.add('show');form.reset();selectedDate=null;selectedTime=null;await loadAvailability();
  }catch(error){box.textContent=error.message;box.classList.add('show')}
  finally{submit.disabled=false}
 });
