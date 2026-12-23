@@ -10,8 +10,21 @@ const json = (data, status=200) => new Response(JSON.stringify(data), {status, h
 const validDate = s => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s+"T12:00:00Z"));
 const id = () => crypto.randomUUID();
 async function init(db){ for (const sql of SCHEMA) await db.prepare(sql).run(); }
-function admin(request, env){
+function b64url(bytes){let binary="";for(const b of bytes)binary+=String.fromCharCode(b);return btoa(binary).replace(/=/g,"").replace(/\\+/g,"-").replace(/\\//g,"_");}
+async function sessionSignature(expiry, password){
+  const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(password),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  return b64url(new Uint8Array(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode("darek-admin:"+expiry))));
+}
+async function admin(request, env){
   if(!env.ADMIN_PASSWORD) return false;
+  const cookie=(request.headers.get("cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith("darek_admin="));
+  if(cookie){
+    const value=cookie.slice("darek_admin=".length),parts=value.split(".");
+    if(parts.length===2 && /^\\d+$/.test(parts[0]) && Number(parts[0])>Math.floor(Date.now()/1000)){
+      const expected=await sessionSignature(parts[0],env.ADMIN_PASSWORD);
+      if(parts[1]===expected)return true;
+    }
+  }
   const h=request.headers.get("authorization")||"";
   if(!h.startsWith("Basic ")) return false;
   try { const raw=atob(h.slice(6)); const i=raw.indexOf(":"); return i>=0 && raw.slice(i+1)===env.ADMIN_PASSWORD; } catch { return false; }
@@ -26,6 +39,16 @@ export default {
   try {
    await init(env.DB);
    if(url.pathname==="/api/health" && request.method==="GET") return json({ok:true});
+   if(url.pathname==="/api/admin/login" && request.method==="POST"){
+    if(request.headers.get("origin")!==url.origin)return json({error:"Invalid request origin."},403);
+    if(!env.ADMIN_PASSWORD)return json({error:"Admin password is not configured."},503);
+    const body=await request.json();if(!body||typeof body.password!=="string"||body.password!==env.ADMIN_PASSWORD)return json({error:"Incorrect password."},401);
+    const expiry=String(Math.floor(Date.now()/1000)+60*60*24*30),signature=await sessionSignature(expiry,env.ADMIN_PASSWORD);
+    return new Response(JSON.stringify({ok:true}),{headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","set-cookie":`darek_admin=${expiry}.${signature}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=2592000`}});
+   }
+   if(url.pathname==="/api/admin/logout" && request.method==="POST"){
+    return new Response(JSON.stringify({ok:true}),{headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","set-cookie":"darek_admin=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0"}});
+   }
    if(url.pathname==="/api/availability" && request.method==="GET"){
     const month=url.searchParams.get("month")||"";
     if(!/^\d{4}-\d{2}$/.test(month)) return json({error:"Invalid month."},400);
@@ -41,7 +64,7 @@ export default {
     const body=await request.json();
     const {name,phone,email="",service,note="",date,time}=body||{};
     if(typeof name!=="string"||name.trim().length<2||name.length>120||typeof phone!=="string"||phone.trim().length<5||phone.length>40||typeof service!=="string"||service.length>40||!validDate(date)||!TIMES.includes(time)) return json({error:"Please check the required booking details."},400);
-    const d=new Date(date+"T12:00:00Z"); if(d.getUTCDay()===0||d.getUTCDay()===1||date<new Date().toISOString().slice(0,10)) return json({error:"This date is not available."},409);
+    const d=new Date(date+"T12:00:00Z"); if(d.getUTCDay()===0||d.getUTCDay()===6||date<new Date().toISOString().slice(0,10)) return json({error:"This date is not available."},409);
     const blocks=(await env.DB.prepare("SELECT start_date,end_date FROM blocked_dates WHERE end_date>=? AND start_date<=?").bind(date,date).all()).results;
     if(blocked(date,blocks)) return json({error:"This date is blocked. Please choose another date."},409);
     const appointmentId=id();
@@ -51,7 +74,7 @@ export default {
     return json({ok:true,id:appointmentId,message:"Your appointment request has been received. The office will contact you to confirm it."},201);
    }
    if(url.pathname.startsWith("/api/admin/")){
-    if(!admin(request,env)) return json({error:env.ADMIN_PASSWORD?"Authentication required.":"Admin password is not configured in Cloudflare yet."},401);
+    if(!await admin(request,env)) return json({error:env.ADMIN_PASSWORD?"Authentication required.":"Admin password is not configured in Cloudflare yet."},401);
     if(url.pathname==="/api/admin/appointments" && request.method==="GET"){
       const rows=await env.DB.prepare("SELECT * FROM appointments WHERE status IN ('pending','confirmed') ORDER BY date,time").all(); return json({appointments:rows.results});
     }
