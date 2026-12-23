@@ -77,11 +77,19 @@ $("pickerNext").onclick=()=>{pickerMonth=new Date(pickerMonth.getFullYear(),pick
   $("blockRangeHint").textContent=ranges.length?ranges.map(r=>r.start===r.end?r.start:r.start+" → "+r.end).join("  ·  "):"No dates selected.";
   updateBlockSelectionStyles();
  }
+ function removeDateFromBlockSelection(key){
+  const next=[];for(const raw of blockRanges){const r=normalizedRange(raw);if(key<r.start||key>r.end){next.push(r);continue;}
+   if(r.start<key){const d=new Date(key+"T12:00:00");d.setDate(d.getDate()-1);next.push({start:r.start,end:blockDateKey(d.getFullYear(),d.getMonth(),d.getDate())});}
+   if(key<r.end){const d=new Date(key+"T12:00:00");d.setDate(d.getDate()+1);next.push({start:blockDateKey(d.getFullYear(),d.getMonth(),d.getDate()),end:r.end});}
+  }blockRanges=next;
+ }
  const blockCalendarRoot=$("blockCalendar");
  blockCalendarRoot.addEventListener("pointerdown",e=>{
   const b=e.target.closest(".picker-date");if(!b)return;e.preventDefault();
   if(isBlocked(b.dataset.date)){const ids=blocks.filter(x=>b.dataset.date>=x.start_date&&b.dataset.date<=x.end_date).map(x=>x.id);if(ids.length&&confirm("Unblock "+b.dataset.date+"?")){(async()=>{try{for(const id of ids)await api("/api/admin/blocks/"+encodeURIComponent(id),{method:"DELETE"});await load();renderBlockPicker()}catch(err){alert(err.message)}})()}return;}
   if(b.disabled)return;
+  const alreadySelected=blockRanges.some(raw=>{const r=normalizedRange(raw);return b.dataset.date>=r.start&&b.dataset.date<=r.end;});
+  if(alreadySelected){removeDateFromBlockSelection(b.dataset.date);updateBlockRangeFields();return;}
   blockDragStart=b.dataset.date;blockRanges.push({start:blockDragStart,end:blockDragStart});blockDragging=true;blockMoved=false;
   updateBlockRangeFields();
  });
