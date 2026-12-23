@@ -44,10 +44,10 @@ export default {
     if(!env.ADMIN_PASSWORD)return json({error:"Admin password is not configured."},503);
     const body=await request.json();if(!body||typeof body.password!=="string"||body.password!==env.ADMIN_PASSWORD)return json({error:"Incorrect password."},401);
     const expiry=String(Math.floor(Date.now()/1000)+60*60*24*30),signature=await sessionSignature(expiry,env.ADMIN_PASSWORD);
-    return new Response(JSON.stringify({ok:true}),{headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","set-cookie":`darek_admin=${expiry}.${signature}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=2592000`}});
+    return new Response(JSON.stringify({ok:true}),{headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","set-cookie":`darek_admin=${expiry}.${signature}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=2592000; Expires=${new Date(Number(expiry)*1000).toUTCString()}`}});
    }
    if(url.pathname==="/api/admin/logout" && request.method==="POST"){
-    return new Response(JSON.stringify({ok:true}),{headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","set-cookie":"darek_admin=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0"}});
+    return new Response(JSON.stringify({ok:true}),{headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","set-cookie":"darek_admin=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0"}});
    }
    if(url.pathname==="/api/availability" && request.method==="GET"){
     const month=url.searchParams.get("month")||"";
