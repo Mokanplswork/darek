@@ -32,10 +32,6 @@ function renderTimeOptions(){
  appointmentTimes.forEach(t=>{const b=document.createElement("button");b.type="button";b.className="time-bubble"+(pickerTime===t?" chosen":"");b.textContent=t;b.disabled=!pickerDate||taken.includes(t)||pickerUnavailable(pickerDate);b.onclick=()=>{pickerTime=t;renderTimeOptions()};root.append(b)});
  $("timeHint").textContent=!pickerDate?"Select a date first.":pickerUnavailable(pickerDate)?"This date is unavailable.":taken.length===appointmentTimes.length?"No times left on this date.": "Selected date: "+pickerDate+(taken.length?" · "+taken.length+" time"+(taken.length===1?"":"s")+" already booked":" · all times available");
 }
-$("pickerPrev").onclick=()=>{pickerMonth=new Date(pickerMonth.getFullYear(),pickerMonth.getMonth()-1,1);renderAppointmentPicker()};
-$("pickerNext").onclick=()=>{pickerMonth=new Date(pickerMonth.getFullYear(),pickerMonth.getMonth()+1,1);renderAppointmentPicker()};
- function blockDateKey(y,m,d){return y+"-"+String(m+1).padStart(2,"0")+"-"+String(d).padStart(2,"0")}
- function normalizedRange(r){return r.start<=r.end?{start:r.start,end:r.end}:{start:r.end,end:r.start}}
   function renderDayDetail(key){
  const detail=$("dayDetail")||document.querySelector(".calendar-panel .day-detail");if(!detail)return;
  const rows=appointments.filter(a=>a.date===key&&a.status!=="cancelled").sort((a,b)=>a.time.localeCompare(b.time));
