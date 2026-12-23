@@ -335,6 +335,6 @@ document.getElementById('bookingForm').addEventListener('submit',async e=>{
  finally{submit.disabled=false}
 });
 document.getElementById('year').textContent=new Date().getFullYear();
-renderCalendar();renderTimes();loadAvailability();</script>
+renderCalendar();renderTimes();loadAvailability();setInterval(()=>{if(!document.hidden)loadAvailability()},10000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)loadAvailability()});</script>
 </body>
 </html>
