@@ -79,13 +79,16 @@ export default {
       const rows=await env.DB.prepare("SELECT * FROM appointments WHERE status IN ('pending','confirmed') ORDER BY date,time").all(); return json({appointments:rows.results});
     }
     if(url.pathname==="/api/admin/appointments" && request.method==="POST"){
-      const b=await request.json(); const {name,phone,email="",service="other",note="",date,time}=b||{};
-      if(typeof name!=="string"||name.trim().length<2||typeof phone!=="string"||phone.trim().length<5||!validDate(date)||!TIMES.includes(time)) return json({error:"Please complete name, phone, date and time."},400);
+      const b=await request.json(); const {name,date,phone="",email="",service="other",note="",time}=b||{};
+      if(typeof name!=="string"||name.trim().length<2||name.trim().length>120||!validDate(date)) return json({error:"Please enter a name and a valid date."},400);
+      const d=new Date(date+"T12:00:00Z");if(d.getUTCDay()===0||d.getUTCDay()===6||date<new Date().toISOString().slice(0,10))return json({error:"This date is not available for appointments."},409);
       const blocks=(await env.DB.prepare("SELECT start_date,end_date FROM blocked_dates WHERE end_date>=? AND start_date<=?").bind(date,date).all()).results;
       if(blocked(date,blocks)) return json({error:"This date is blocked."},409);
+      const occupied=(await env.DB.prepare("SELECT time FROM appointments WHERE date=? AND status IN ('pending','confirmed')").bind(date).all()).results.map(x=>x.time);
+      const chosenTime=time&&TIMES.includes(time)?time:TIMES.find(t=>!occupied.includes(t));if(!chosenTime)return json({error:"This date is fully booked. Choose another date."},409);
       const appointmentId=id();
-      try{await env.DB.prepare("INSERT INTO appointments(id,customer_name,phone,email,service,note,date,time,status,source) VALUES(?,?,?,?,?,?,?,?, 'confirmed','phone')").bind(appointmentId,name.trim(),phone.trim(),String(email).slice(0,160),service,String(note).slice(0,1000),date,time).run()}catch(e){if(String(e).toLowerCase().includes("unique"))return json({error:"This time is already taken."},409);throw e}
-      return json({ok:true,id:appointmentId},201);
+      try{await env.DB.prepare("INSERT INTO appointments(id,customer_name,phone,email,service,note,date,time,status,source) VALUES(?,?,?,?,?,?,?,?, 'confirmed','phone')").bind(appointmentId,name.trim(),String(phone).slice(0,40),String(email).slice(0,160),service,String(note).slice(0,1000),date,chosenTime).run()}catch(e){if(String(e).toLowerCase().includes("unique"))return json({error:"That time was just taken. Please try again."},409);throw e}
+      return json({ok:true,id:appointmentId,time:chosenTime},201);
     }
     if(url.pathname==="/api/admin/blocks" && request.method==="GET"){
       const rows=await env.DB.prepare("SELECT * FROM blocked_dates ORDER BY start_date").all();return json({blocks:rows.results});
